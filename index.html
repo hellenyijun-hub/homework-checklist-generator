@@ -164,6 +164,17 @@ color: var(--muted);
 font-size: 12px;
 line-height: 1.55;
 }
+.chip-label { margin: 0 0 7px; color: var(--muted); font-size: 12px; font-weight: 900; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.chip {
+min-height: 32px; padding: 4px 10px;
+border: 1.5px solid var(--line); border-radius: 999px;
+background: transparent; color: var(--ink);
+font-size: 12.5px; font-weight: 850;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent-strong); }
+.chip.out { border-color: var(--warm); }
+.version { margin: 12px 0 0; color: var(--muted); font-size: 11.5px; font-weight: 750; }
 .primary {
 width: 100%;
 min-height: 48px;
@@ -285,12 +296,26 @@ margin-left: 4px;
 border-bottom: 1.5px solid #59635e;
 transform: translateY(-2px);
 }
+.category-title {
+margin: 4px 0 12px;
+padding: 7px 12px;
+color: #000;
+background: #e5ebe8;
+border: 2.2px solid #17211d;
+border-radius: 4px;
+font-size: 20px;
+line-height: 1.3;
+font-weight: 900;
+letter-spacing: .04em;
+break-inside: avoid;
+}
+.category-title.out { background: #f8e7dd; }
 .subject { margin: 0 0 15px; break-inside: avoid;}
 .subject-title {
 display: flex;
 align-items: center;
 gap: 9px;
-margin: 0 0 7px;
+margin: 0 0 7px 2px;
 color: #000;
 font-size: 18px;
 line-height: 1.35;
@@ -421,7 +446,7 @@ page-break-after: always;
 <section class="intro">
 <div>
 <h1>把群消息，变成孩子看得清的作业清单</h1>
-<p>粘贴多科作业原文，自动分科、拆项并压入 A4 页面；清单采用深色粗体，打印不发虚。</p>
+<p>校内、校外作业一起粘贴，自动分成两大类再按科目拆项；纯黑粗体，打印不发虚。</p>
 </div>
 <div class="flow" aria-label="使用步骤">
 <strong>1</strong> 粘贴 <span>→</span> <strong>2</strong> 生成 <span>→</span> <strong>3</strong> 下载
@@ -431,12 +456,16 @@ page-break-after: always;
 <div class="layout">
 <aside class="controls" aria-label="清单设置">
 <section class="control-block">
-<h2 class="block-title">粘贴老师发的原文</h2>
+<h2 class="block-title">粘贴作业原文</h2>
 <label>
-作业消息
-<textarea id="rawInput" placeholder="可以一次粘贴多科，例如：&#10;&#10;本周末语文作业：&#10;1、完成第二单元练习&#10;2、背诵课文并签字&#10;&#10;📚课外数学班课后作业&#10;1️⃣ 完成本讲资料册&#10;2️⃣ 试卷第五套"></textarea>
+作业消息（校内 + 校外可一起贴）
+<textarea id="rawInput" placeholder="可以一次粘贴全部，例如：&#10;&#10;周末校内作业&#10;语文作业：&#10;1、完成第二单元练习&#10;数学作业：&#10;1、订正试卷并签字&#10;历史作业：&#10;1、完成思维导图&#10;道法作业：&#10;1、背诵第三课&#10;英语作业：&#10;1、听写单词&#10;&#10;校外作业&#10;SNZ英语作业：&#10;1、完成阅读两篇&#10;SNZ数学作业：&#10;1、完成本讲资料册&#10;如水语文作业：&#10;1、作文一篇&#10;SNZ物理作业：&#10;1、预习下一讲"></textarea>
 </label>
-<p class="hint">保留老师原话即可。系统会识别“语文 / 数学 / 英语 / 课外班”等标题和编号。</p>
+<p class="hint">保留原话即可。校内认语文、数学、英语、道法、历史、地理、生物、物理、化学等科目（年级新增科目也会自动成组）；校外认 SNZ英语、SNZ数学、如水语文、SNZ物理，不会和校内同名科目混在一起。某段消息没有标题时，点下面按钮先插入标题，再粘贴那段作业。</p>
+<p class="chip-label">插入校内科目标题</p>
+<div class="chips" id="schoolChips"></div>
+<p class="chip-label">插入校外科目标题</p>
+<div class="chips" id="outsideChips"></div>
 <div class="row">
 <label>
 清单标题
@@ -445,8 +474,9 @@ page-break-after: always;
 <label>
 A4 页数
 <select id="pageTarget">
+<option value="auto" selected>自动（推荐）</option>
 <option value="1">1 页</option>
-<option value="2" selected>2 页</option>
+<option value="2">2 页</option>
 <option value="3">3 页</option>
 <option value="4">4 页</option>
 </select>
@@ -463,6 +493,7 @@ A4 页数
 </div>
 <p class="download-note">下载后可直接打印；需要 PDF 时，在 Word 中选择“另存为 PDF”。预览里的文字可直接点选修改。</p>
 <button class="quiet" id="clearBtn" type="button" style="width:100%;margin-top:12px;">清空重来</button>
+<p class="version">v2026-12-27 · 校内 / 校外双分类版</p>
 </section>
 </aside>
 
@@ -501,15 +532,16 @@ var toastEl = document.getElementById('toast');
 var currentData = null;
 var toastTimer;
 
-var subjectRules = [
-[/课外.{0,4}数学|数学.{0,4}课外|数学班/, '课外数学班'],
-[/课外.{0,4}英语|英语.{0,4}课外|英语班/, '课外英语班'],
-[/课外.{0,4}语文|语文.{0,4}课外|语文班/, '课外语文班'],
-[/语文/, '学校语文'], [/数学/, '学校数学'], [/英语/, '学校英语'],
-[/物理/, '学校物理'], [/化学/, '学校化学'], [/生物/, '学校生物'],
-[/历史/, '学校历史'], [/地理/, '学校地理'], [/道法|政治/, '道德与法治'],
-[/体育/, '体育'], [/美术/, '美术'], [/音乐/, '音乐']
+var SCHOOL_SUBJECTS = [
+['语文', /语文/], ['数学', /数学/], ['英语', /英语|外语/],
+['道法', /道法|道德与法治|政治/], ['历史', /历史/], ['地理', /地理/],
+['生物', /生物/], ['物理', /物理/], ['化学', /化学/], ['科学', /科学/],
+['信息科技', /信息科技|信息技术/], ['体育', /体育/], ['美术', /美术/],
+['音乐', /音乐/], ['书法', /书法/], ['劳动', /劳动/],
+['综合实践', /综合实践/], ['心理健康', /心理健康|心理/], ['班会', /班会/]
 ];
+var OUTSIDE_COURSES = ['SNZ英语', 'SNZ数学', '如水语文', 'SNZ物理'];
+var CATEGORY_ORDER = { '校内作业': 0, '校外作业': 1, '其他作业': 2 };
 
 function cleanLine(line) {
 return line.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/^\s+|\s+$/g, '');
@@ -529,29 +561,107 @@ function hasMarker(line) {
 return /^\s*(?:[（(]?\d{1,2}[）).、．:]|[①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳]|[0-9]?[\uFE0F]?\u20E3|[一二三四五六七八九十]+[、.．]|[-—•·])/.test(line);
 }
 
-function detectSubject(line) {
-for (var i = 0; i < subjectRules.length; i++) {
-if (subjectRules[i][0].test(line)) return subjectRules[i][1];
+function findSchoolSubject(text) {
+var best = null;
+for (var i = 0; i < SCHOOL_SUBJECTS.length; i++) {
+var m = text.match(SCHOOL_SUBJECTS[i][1]);
+if (m && (!best || m.index < best.index)) {
+best = { name: SCHOOL_SUBJECTS[i][0], index: m.index, order: i * 10 };
+}
+}
+return best;
+}
+
+function outsideOrder(name) {
+var idx = OUTSIDE_COURSES.indexOf(name);
+return idx >= 0 ? idx * 10 : 100;
+}
+
+// 识别一行是不是标题：校内/校外大类、校内科目、SNZ/如水等校外课程，
+// 以及以后年级新增的未知科目（短标题自动成组，不会串到上一科）。
+function parseHeader(line, contextCategory) {
+if (hasMarker(line)) return null;
+var bracketed = /[【\[]/.test(line);
+var core = line.replace(/^[^\u4e00-\u9fa5A-Za-z0-9【\[]+/, '').replace(/[【】\[\]《》]/g, '').trim();
+if (!core || core.length > 60) return null;
+
+var head = core, rest = '', hasColon = false;
+var colonAt = core.search(/[：:]/);
+if (colonAt >= 0 && colonAt <= 18) {
+head = core.slice(0, colonAt).trim();
+rest = core.slice(colonAt + 1).trim();
+hasColon = true;
+} else {
+// 无冒号但标题后直接跟任务，如「SNZ英语作业 完成阅读两篇」
+var spaced = core.match(/^((?:SNZ|如水)\s*(?:语文|数学|英语|物理|化学|生物|历史|地理|道法)|(?:校内|校外|课外|学校)?\s*(?:语文|数学|英语|道法|道德与法治|历史|地理|生物|物理|化学|科学))(?:作业|课后作业)?\s+(.+)$/i);
+if (spaced) { head = spaced[1]; rest = spaced[2].trim(); }
+}
+var h = head.replace(/\s+/g, '')
+.replace(/^(本周末|周末|本周|本日|今日|今天|假期|寒假|暑假)/, '')
+.replace(/(作业布置|作业安排|课后作业|作业|任务|清单)(如下)?$/, '')
+.replace(/老师$/, '');
+if (!h) return null;
+if (/^(如下|安排|布置)$/.test(rest)) rest = '';
+
+if (/^(校内|学校)$/.test(h)) return { type: 'category', category: '校内作业', rest: rest };
+if (/^(校外|课外)$/.test(h)) return { type: 'category', category: '校外作业', rest: rest };
+if (/^作业$/.test(h) || h === '') return { type: 'ignore', rest: rest };
+
+// 校外品牌课：SNZ英语 / SNZ数学 / 如水语文 / SNZ物理（及同品牌其他科目）
+var brand = h.match(/^(SNZ|如水)(语文|数学|英语|物理|化学|生物|历史|地理|道法|道德与法治)班?$/i);
+if (brand) {
+var courseName = (/snz/i.test(brand[1]) ? 'SNZ' : '如水') + (brand[2] === '道德与法治' ? '道法' : brand[2]);
+return { type: 'section', category: '校外作业', name: courseName, order: outsideOrder(courseName), rest: rest };
+}
+
+// 校外/课外 + 科目，如「课外数学班」「校外英语」
+var outside = h.match(/^(校外|课外)(.+)$/);
+if (outside) {
+var oSub = findSchoolSubject(outside[2]);
+if (oSub && outside[2].replace(oSub.name, '').replace(/班$/, '') === '') {
+var oName = outside[1] + oSub.name + (/班$/.test(outside[2]) ? '班' : '');
+return { type: 'section', category: '校外作业', name: oName, order: 60 + oSub.order, rest: rest };
+}
+return { type: 'section', category: '校外作业', name: h, order: 120, rest: rest };
+}
+
+// 校内/学校 + 科目
+var inside = h.match(/^(校内|学校)(.+)$/);
+if (inside) {
+var iSub = findSchoolSubject(inside[2]);
+if (iSub) return { type: 'section', category: '校内作业', name: iSub.name, order: iSub.order, rest: rest };
+return { type: 'section', category: '校内作业', name: inside[2], order: 200, rest: rest };
+}
+
+// 裸科目名，如「语文作业：」「【历史】」「道法：」
+var bare = findSchoolSubject(h);
+if (bare && h.replace(bare.name, '').replace(/道德与法治|政治|外语|信息技术/, '') === '') {
+if (contextCategory === '校外作业') {
+return { type: 'section', category: '校外作业', name: '校外' + bare.name, order: 60 + bare.order, rest: rest };
+}
+return { type: 'section', category: '校内作业', name: bare.name, order: bare.order, rest: rest };
+}
+
+// 通用短标题：新科目或新机构，如「编程作业：」「学而思数学作业：」「王老师语文作业：」
+var headerLike = hasColon || bracketed || /(作业|任务|清单)$/.test(head.replace(/\s+/g, ''));
+if (headerLike && h.length >= 2 && h.length <= 10 &&
+!/完成|背诵|订正|练习册|试卷|签字|提交|阅读|写作|听写|默写|预习|复习|情况|通知|提醒|\d/.test(h)) {
+var tail = findSchoolSubject(h);
+if (tail && tail.index > 0) {
+var prefix = h.slice(0, tail.index);
+if (/老师$/.test(prefix)) {
+return { type: 'section', category: '校内作业', name: tail.name, order: tail.order, rest: rest };
+}
+return { type: 'section', category: '校外作业', name: prefix + tail.name, order: 110 + tail.order, rest: rest };
+}
+return { type: 'section', category: contextCategory || '其他作业', name: h, order: 200, rest: rest };
 }
 return null;
 }
 
-function isSubjectHeader(line) {
-var subject = detectSubject(line);
-if (!subject) return false;
-var headerWord = /作业|课后|任务|清单|周末|练习/.test(line);
-return headerWord &&!hasMarker(line) && line.length <= 36;
-}
-
 function isGroupHeader(line) {
-var text = line.replace(/[：:（）()]/g, '').trim();
+var text = line.replace(/[：:（）()【】\[\]]/g, '').trim();
 return /^(订正|贴贴|整理|背诵|朗读|听写|默写|家长签字|复习|预习|书面作业|口头作业)$/.test(text);
-}
-
-function normalizeSubjectTitle(line, detected) {
-if (/课外/.test(detected)) return detected;
-if (/学校/.test(detected)) return detected;
-return line.replace(/[\[\]：:📚]/g, '').replace(/本周末|周末|课后|作业|任务/g, '').trim() || detected;
 }
 
 function parseText(text) {
@@ -559,30 +669,52 @@ var lines = text.split(/\r?\n/).map(cleanLine).filter(Boolean);
 var sections = [];
 var current = null;
 var group = '';
+var contextCategory = '';
+var seq = 0;
 
-function ensureSection(name) {
+function ensureSection(category, name, order) {
 var found = null;
 for (var i = 0; i < sections.length; i++) {
-if (sections[i].name === name) { found = sections[i]; break;}
+if (sections[i].category === category && sections[i].name === name) { found = sections[i]; break; }
 }
 if (!found) {
-found = { name: name, items: [], notes: []};
+found = { category: category, name: name, order: order, seq: seq++, items: [], notes: [] };
 sections.push(found);
 }
 current = found;
 group = '';
+return found;
+}
+function addItem(rawText) {
+var cleaned = stripMarker(rawText);
+if (cleaned) current.items.push({ text: cleaned, group: group });
 }
 
 for (var i = 0; i < lines.length; i++) {
 var line = lines[i];
-if (isSubjectHeader(line)) {
-var detected = detectSubject(line) || '其他作业';
-ensureSection(normalizeSubjectTitle(line, detected));
+var header = parseHeader(line, contextCategory);
+if (header) {
+if (header.type === 'category') {
+contextCategory = header.category;
+current = null;
+group = '';
+if (header.rest) {
+ensureSection(contextCategory, '其他作业', 200);
+addItem(header.rest);
+}
 continue;
 }
-if (!current) ensureSection(detectSubject(line) || '其他作业');
+if (header.type === 'ignore') continue;
+contextCategory = header.category;
+ensureSection(header.category, header.name, header.order);
+if (header.rest) addItem(header.rest);
+continue;
+}
+if (!current) {
+ensureSection(contextCategory || '其他作业', '其他作业', 200);
+}
 if (isGroupHeader(line)) {
-group = line.replace(/[：:（）()]/g, '').trim();
+group = line.replace(/[：:（）()【】\[\]]/g, '').trim();
 continue;
 }
 if (/^(注|备注|提醒|说明)[：:]/.test(line)) {
@@ -591,9 +723,8 @@ continue;
 }
 var cleaned = stripMarker(line);
 if (!cleaned) continue;
-
-if (hasMarker(line) ||!current.items.length || cleaned.length > 9) {
-current.items.push({ text: cleaned, group: group});
+if (hasMarker(line) || !current.items.length || cleaned.length > 9) {
+current.items.push({ text: cleaned, group: group });
 } else {
 current.items[current.items.length - 1].text += ' ' + cleaned;
 }
@@ -602,48 +733,65 @@ current.items[current.items.length - 1].text += ' ' + cleaned;
 sections = sections.filter(function (section) {
 return section.items.length || section.notes.length;
 });
+sections.sort(function (a, b) {
+return (CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category]) ||
+(a.order - b.order) || (a.seq - b.seq);
+});
 return sections;
 }
 
 function itemWeight(text) {
-return 1 + Math.max(0, Math.ceil(text.length / 38) - 1) *.75;
+return 1 + Math.max(0, Math.ceil(text.length / 38) - 1) * .75;
 }
 
-function paginate(sections, target) {
-var total = 0;
+function sectionsWeight(sections) {
+var total = 0, lastCategory = '';
 sections.forEach(function (s) {
-total += 2.2 + s.notes.length *.8;
+if (s.category !== lastCategory) { total += 1.4; lastCategory = s.category; }
+total += 2.2 + s.notes.length * .8;
 var lastGroup = '';
 s.items.forEach(function (item) {
-if (item.group && item.group!== lastGroup) total +=.55;
+if (item.group && item.group !== lastGroup) total += .55;
 lastGroup = item.group;
 total += itemWeight(item.text);
 });
 });
+return total;
+}
+
+function paginate(sections, targetValue) {
+var total = sectionsWeight(sections);
+var target = targetValue === 'auto'
+? Math.min(4, Math.max(1, Math.ceil(total / 27)))
+: Number(targetValue);
 var capacity = Math.max(10, total / target + 1.4);
 var pages = [[]];
 var pageIndex = 0;
 var used = 0;
+var lastCategory = '';
 
 sections.forEach(function (section) {
-var piece = { name: section.name, items: [], notes: [], continued: false};
-var base = 2.2;
+var categoryBase = section.category !== lastCategory ? 1.4 : 0;
+lastCategory = section.category;
+var piece = { category: section.category, name: section.name, items: [], notes: [], continued: false };
+var base = 2.2 + categoryBase;
 if (used + base > capacity && pages[pageIndex].length) {
 pages.push([]); pageIndex++; used = 0;
+base = 2.2 + 1.4; // 新页要重印大类标题
 }
 pages[pageIndex].push(piece);
 used += base;
 var lastGroup = '';
 
 section.items.forEach(function (item) {
-var extra = itemWeight(item.text) + (item.group && item.group!== lastGroup?.55: 0);
+var extra = itemWeight(item.text) + (item.group && item.group !== lastGroup ? .55 : 0);
 if (used + extra > capacity && pageIndex < target - 1 && piece.items.length) {
 pages.push([]); pageIndex++; used = 0;
-piece = { name: section.name, items: [], notes: [], continued: true};
+piece = { category: section.category, name: section.name, items: [], notes: [], continued: true };
 pages[pageIndex].push(piece);
-used += base;
+used += 2.2 + 1.4;
 lastGroup = '';
-extra = itemWeight(item.text) + (item.group?.55: 0);
+extra = itemWeight(item.text) + (item.group ? .55 : 0);
 }
 piece.items.push(item);
 used += extra;
@@ -651,14 +799,14 @@ lastGroup = item.group;
 });
 
 section.notes.forEach(function (note) {
-if (used +.8 > capacity && pageIndex < target - 1) {
+if (used + .8 > capacity && pageIndex < target - 1) {
 pages.push([]); pageIndex++; used = 0;
-piece = { name: section.name, items: [], notes: [], continued: true};
+piece = { category: section.category, name: section.name, items: [], notes: [], continued: true };
 pages[pageIndex].push(piece);
-used += base;
+used += 2.2 + 1.4;
 }
 piece.notes.push(note);
-used +=.8;
+used += .8;
 });
 });
 
@@ -671,19 +819,29 @@ return pages;
 
 function escapeHtml(value) {
 return value.replace(/[&<>"]/g, function (char) {
-return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[char];
+return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char];
 });
 }
 
 function buildPages(sections, target, title) {
 var pages = paginate(sections, target);
-var totalItems = sections.reduce(function (sum, section) { return sum + section.items.length;}, 0);
+var totalItems = sections.reduce(function (sum, section) { return sum + section.items.length; }, 0);
+var seenCategories = {};
 pagesEl.innerHTML = pages.map(function (page, pageNo) {
+var lastCategoryOnPage = '';
 var sectionsHtml = page.map(function (section) {
+var categoryHtml = '';
+if (section.category !== lastCategoryOnPage) {
+var continued = seenCategories[section.category] && pageNo > 0;
+categoryHtml = '<div class="category-title' + (section.category === '校外作业' ? ' out' : '') + '" contenteditable="true">' +
+escapeHtml(section.category + (continued ? '（续）' : '')) + '</div>';
+lastCategoryOnPage = section.category;
+seenCategories[section.category] = true;
+}
 var lastGroup = '';
 var itemHtml = section.items.map(function (item) {
 var groupHtml = '';
-if (item.group && item.group!== lastGroup) {
+if (item.group && item.group !== lastGroup) {
 groupHtml = '<div class="subgroup">' + escapeHtml(item.group) + '</div>';
 }
 lastGroup = item.group;
@@ -692,12 +850,12 @@ return groupHtml + '<div class="task"><span class="box" aria-hidden="true"></spa
 var notesHtml = section.notes.map(function (note) {
 return '<div class="paper-note" contenteditable="true">' + escapeHtml(note) + '</div>';
 }).join('');
-return '<section class="subject"><h4 class="subject-title" contenteditable="true">' + escapeHtml(section.name + (section.continued? '（续）': '')) + '</h4>' + itemHtml + notesHtml + '</section>';
+return categoryHtml + '<section class="subject"><h4 class="subject-title" contenteditable="true">' + escapeHtml(section.name + (section.continued ? '（续）' : '')) + '</h4>' + itemHtml + notesHtml + '</section>';
 }).join('');
-var sign = pageNo === pages.length - 1? '<div class="sign-row"><div>孩子确认：<span></span></div><div>家长签字：<span></span></div></div>': '';
+var sign = pageNo === pages.length - 1 ? '<div class="sign-row"><div>孩子确认：<span></span></div><div>家长签字：<span></span></div></div>' : '';
 return '<article class="sheet"><header class="paper-head"><h3 contenteditable="true">' + escapeHtml(title) + '</h3><div class="paper-meta"><div>姓名<span class="fill-line"></span></div><div>日期<span class="fill-line"></span></div></div></header>' + sectionsHtml + sign + '<span class="page-number">' + (pageNo + 1) + ' / ' + pages.length + '</span></article>';
 }).join('');
-return { pageCount: pages.length, itemCount: totalItems};
+return { pageCount: pages.length, itemCount: totalItems };
 }
 
 function generate() {
@@ -713,11 +871,17 @@ showToast('暂时没有识别到作业内容');
 return;
 }
 var title = titleInput.value.trim() || '作业清单';
-var result = buildPages(sections, Number(pageTarget.value), title);
+var result = buildPages(sections, pageTarget.value, title);
 currentData = sections;
 emptyState.hidden = true;
 pagesEl.hidden = false;
-statusEl.textContent = result.itemCount + ' 项 · ' + result.pageCount + ' 页 A4';
+var counts = { '校内作业': 0, '校外作业': 0, '其他作业': 0 };
+sections.forEach(function (sec) { counts[sec.category] += sec.items.length; });
+var parts = [];
+if (counts['校内作业']) parts.push('校内 ' + counts['校内作业'] + ' 项');
+if (counts['校外作业']) parts.push('校外 ' + counts['校外作业'] + ' 项');
+if (counts['其他作业']) parts.push('其他 ' + counts['其他作业'] + ' 项');
+statusEl.textContent = parts.join(' · ') + ' · ' + result.pageCount + ' 页 A4';
 downloadBtn.disabled = false;
 copyBtn.disabled = false;
 if (window.innerWidth < 901) pagesEl.scrollIntoView({ behavior: 'smooth', block: 'start'});
@@ -728,10 +892,15 @@ if (!currentData) return '';
 var lines = [titleInput.value.trim() || '作业清单', ''];
 var sheets = pagesEl.querySelectorAll('.sheet');
 sheets.forEach(function (sheet) {
-var subjects = sheet.querySelectorAll('.subject');
-subjects.forEach(function (subject) {
+var blocks = sheet.querySelectorAll('.category-title, .subject');
+blocks.forEach(function (block) {
+if (block.classList.contains('category-title')) {
+lines.push('', '【' + block.textContent.trim() + '】');
+return;
+}
+var subject = block;
 var title = subject.querySelector('.subject-title');
-lines.push('');
+lines.push('', title ? title.textContent.trim() : '');
 var children = subject.children;
 for (var i = 1; i < children.length; i++) {
 var child = children[i];
@@ -768,7 +937,7 @@ showToast('清单已复制');
 function downloadWord() {
 if (!currentData) return;
 var title = titleInput.value.trim() || '作业清单';
-var wordCss = '@page{size:A4 portrait;margin:12mm 13mm 11mm}body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;color:#000;font-weight:800;margin:0}.sheet{page-break-after:always;color:#000}.sheet:last-child{page-break-after:auto}.paper-head{border-bottom:2px solid #000;margin-bottom:14px;padding-bottom:10px}.paper-head h3{font-family:inherit;font-size:22pt;margin:0;font-weight:900}.paper-meta{font-size:10.5pt;margin-top:7px;font-weight:800;color:#000}.fill-line{display:inline-block;width:75px;border-bottom:1px solid #000}.subject{margin:0 0 10px}.subject-title{font-size:14pt;color:#000;margin:0 0 5px;font-weight:900;border-left:5px solid #d66a2e;padding-left:8px}.subgroup{font-size:10.5pt;margin:7px 0 3px 25px;color:#000;font-weight:900}.task{font-size:11.5pt;line-height:1.5;border-bottom:1px dotted #777;padding:3px 0;font-weight:800}.box{display:inline-block;width:13px;height:13px;border:2px solid #000;margin:0 9px 0 1px;vertical-align:-2px}.paper-note{font-size:10.5pt;color:#000;background:#edf0ee;border-left:4px solid #000;padding:5px 7px;margin:5px 0 4px 22px;font-weight:800}.sign-row{border-top:2px solid #000;margin-top:14px;padding-top:10px;font-size:10.5pt;font-weight:800}.page-number{display:block;text-align:right;color:#000;font-size:9pt;margin-top:8px;font-weight:800}';
+var wordCss = '@page{size:A4 portrait;margin:12mm 13mm 11mm}body{font-family:"Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;color:#000;font-weight:800;margin:0}.sheet{page-break-after:always;color:#000}.sheet:last-child{page-break-after:auto}.paper-head{border-bottom:2px solid #000;margin-bottom:14px;padding-bottom:10px}.paper-head h3{font-family:inherit;font-size:22pt;margin:0;font-weight:900}.paper-meta{font-size:10.5pt;margin-top:7px;font-weight:800;color:#000}.fill-line{display:inline-block;width:75px;border-bottom:1px solid #000}.category-title{font-size:15pt;color:#000;background:#e5ebe8;border:2px solid #000;padding:5px 9px;margin:10px 0 8px;font-weight:900}.category-title.out{background:#f8e7dd}.subject{margin:0 0 10px}.subject-title{font-size:14pt;color:#000;margin:0 0 5px;font-weight:900;border-left:5px solid #d66a2e;padding-left:8px}.subgroup{font-size:10.5pt;margin:7px 0 3px 25px;color:#000;font-weight:900}.task{font-size:11.5pt;line-height:1.5;border-bottom:1px dotted #777;padding:3px 0;font-weight:800}.box{display:inline-block;width:13px;height:13px;border:2px solid #000;margin:0 9px 0 1px;vertical-align:-2px}.paper-note{font-size:10.5pt;color:#000;background:#edf0ee;border-left:4px solid #000;padding:5px 7px;margin:5px 0 4px 22px;font-weight:800}.sign-row{border-top:2px solid #000;margin-top:14px;padding-top:10px;font-size:10.5pt;font-weight:800}.page-number{display:block;text-align:right;color:#000;font-size:9pt;margin-top:8px;font-weight:800}';
 var clone = pagesEl.cloneNode(true);
 var editable = clone.querySelectorAll('[contenteditable]');
 editable.forEach(function (node) { node.removeAttribute('contenteditable');});
@@ -803,6 +972,32 @@ toastEl.textContent = message;
 toastEl.classList.add('show');
 toastTimer = setTimeout(function () { toastEl.classList.remove('show');}, 1800);
 }
+
+function insertHeader(text) {
+var start = rawInput.selectionStart || 0;
+var end = rawInput.selectionEnd || 0;
+var before = rawInput.value.slice(0, start);
+var after = rawInput.value.slice(end);
+var prefix = before && !/\n$/.test(before) ? '\n' : '';
+var inserted = prefix + text + '\n';
+rawInput.value = before + inserted + after;
+rawInput.focus();
+var pos = before.length + inserted.length;
+rawInput.setSelectionRange(pos, pos);
+}
+function buildChips(elId, names, outside) {
+var el = document.getElementById(elId);
+names.forEach(function (name) {
+var btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'chip' + (outside ? ' out' : '');
+btn.textContent = name;
+btn.addEventListener('click', function () { insertHeader(name + '作业：'); });
+el.appendChild(btn);
+});
+}
+buildChips('schoolChips', ['语文', '数学', '英语', '道法', '历史', '地理', '生物', '物理', '化学'], false);
+buildChips('outsideChips', OUTSIDE_COURSES, true);
 
 document.getElementById('generateBtn').addEventListener('click', generate);
 document.getElementById('clearBtn').addEventListener('click', clearAll);
